@@ -46,6 +46,7 @@ export default function DashboardPage() {
 function DashboardView({ user }: { user: User }) {
   const router = useRouter();
   const [loggingOut, setLoggingOut] = useState(false);
+  const [searchMode, setSearchMode] = useState<"review" | "ias" | null>(null);
   const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [reviewAccess, setReviewAccess] = useState<ReviewAccessState>("checking");
   const [userReviews, setUserReviews] = useState<UserReview[]>([]);
@@ -131,8 +132,9 @@ function DashboardView({ user }: { user: User }) {
   return (
     <section className="space-y-6">
       <ProfessorSearchModal
-        open={reviewModalOpen}
-        onClose={() => setReviewModalOpen(false)}
+        open={searchMode !== null}
+        mode={searchMode ?? "review"}
+        onClose={() => setSearchMode(null)}
       />
 
       {/* ── Header ── */}
@@ -196,6 +198,27 @@ function DashboardView({ user }: { user: User }) {
           </span>
         </button>
 
+        {/* ── Active card: Submit Review ── */}
+        <ActionCard
+          title="Submit Review"
+          body="Post a structured review with ratings, difficulty, and written feedback."
+          icon="✏️"
+          onClick={() => setSearchMode("review")}
+        />
+
+        {/* ── Active card: IASystem Ratings ── */}
+        <ActionCard
+          title="IASystem Ratings"
+          body="View numerical ordinal ratings from official course evaluations."
+          icon="🏛️"
+          onClick={() => setSearchMode("ias")}
+        />
+
+        {/* ── Placeholder cards ── */}
+        <PlaceholderCard
+          title="AI Review Summaries"
+          body="Skim long review threads with model-generated overviews."
+        />
         <button
           type="button"
           onClick={() => setReviewModalOpen(true)}

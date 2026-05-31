@@ -41,6 +41,7 @@ type Professor = {
   bio: string;
   courses_taught: string[];
   iasystem_ratings: IAsystemEntry[];
+  ias_review_id?: string;
   overall_rating: number;
   ratings_count: number;
   tags: string[];
@@ -308,7 +309,27 @@ function ProfessorView({ user }: { user: User }) {
       </div>
 
       {/* ── IASystem Ratings ─────────────────────────────────────────────────── */}
-      <IAsystemPanel entries={professor.iasystem_ratings ?? []} />
+      {professor.ias_review_id && (
+        <Link
+          href={`/professors/${professor.id}/ias`}
+          className="group flex items-center justify-between gap-4 rounded-lg bg-white dark:bg-gray-800 p-6 shadow-sm transition-colors hover:bg-husky-light/40 dark:hover:bg-husky-purple/10"
+        >
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-husky-light dark:bg-husky-purple/20 text-2xl">
+              🏛️
+            </div>
+            <div>
+              <h2 className="font-semibold text-gray-900 dark:text-gray-100">IASystem Ratings</h2>
+              <p className="text-sm text-gray-500 dark:text-gray-400">
+                View numerical ordinal ratings from official UW course evaluations.
+              </p>
+            </div>
+          </div>
+          <span className="shrink-0 rounded-md bg-husky-purple px-4 py-2 text-sm font-medium text-white transition-colors group-hover:bg-husky-purple/90">
+            View IAS Reviews →
+          </span>
+        </Link>
+      )}
 
       {/* ── AI Summary ────────────────────────────────────────────────────────── */}
       <AISummarySection
