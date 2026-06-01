@@ -69,7 +69,7 @@ async function isProfessorAccount(email: string): Promise<boolean> {
 async function moderateReview(body: string): Promise<{ pass: boolean; reason: string }> {
     if (!process.env.GEMINI_API_KEY) {
         console.warn("[/api/reviews] GEMINI_API_KEY not set — skipping moderation");
-        return { pass: false, reason: "moderation_skipped_no_key" };
+        return { pass: true, reason: "moderation_skipped_no_key" };
     }
 
     const prompt = `
@@ -108,7 +108,7 @@ Review: "${body.replace(/"/g, '\\"')}"
             }
             console.error("[moderation] error:", { attempt, error: errStr, reviewBody: body.slice(0, 120) });
             if (isQuotaError) return { pass: false, reason: "moderation_unavailable_quota" };
-            return { pass: false, reason: "parse_error_defaulted_pass" };
+            return { pass: true, reason: "parse_error_defaulted_pass" };
         }
     }
 
@@ -263,13 +263,11 @@ export async function POST(req: NextRequest) {
             let newAvg: number;
 
             if (isOverwrite) {
-                // Replace old score in the average, count stays the same
                 newCount = prevCount;
                 newAvg = prevCount === 0
                     ? scores.overall
                     : Math.round(((prevAvg * prevCount - prevOverallForOverwrite + scores.overall) / prevCount) * 10) / 10;
             } else {
-                // New review — increment count
                 newCount = prevCount + 1;
                 newAvg = Math.round(((prevAvg * prevCount + scores.overall) / newCount) * 10) / 10;
             }
@@ -389,7 +387,6 @@ export async function PATCH(req: NextRequest) {
                 const current = snap.data()!;
                 const count: number = current.ratings_count ?? 1;
                 const currentAvg: number = current.overall_rating ?? 0;
-                // Reverse out old score, add new score
                 const newAvg = Math.round(((currentAvg * count - prevOverall + scores.overall) / count) * 10) / 10;
                 tx.update(profRef, { overall_rating: newAvg });
             });
