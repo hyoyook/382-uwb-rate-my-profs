@@ -10,7 +10,6 @@ import {
 import { db } from "@/lib/firebaseClient";
 import AuthGuard from "@/components/AuthGuard";
 import type { User } from "firebase/auth";
-import { canUserWriteReviews } from "@/lib/reviewEligibility";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -72,8 +71,6 @@ type Review = {
   votes: { helpful: number; not_helpful: number };
 };
 
-// Firestore docs include dynamic voter_helpful_{uid} / voter_not_helpful_{uid} fields.
-// Cast through this alias when reading or writing those keys.
 type ReviewRecord = Review & Record<string, unknown>;
 
 const SUMMATIVE_LABELS: Record<keyof IAsystemEntry["summative_items"], string> = {
@@ -82,8 +79,6 @@ const SUMMATIVE_LABELS: Record<keyof IAsystemEntry["summative_items"], string> =
   instructor_contribution: "Instructor contribution",
   instructor_effectiveness: "Instructor effectiveness",
 };
-
-type ReviewAccessState = "checking" | "allowed" | "blocked";
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
@@ -100,7 +95,8 @@ function ProfessorView({ user }: { user: User }) {
   const [reviews, setReviews] = useState<ReviewRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
-  const [reviewAccess, setReviewAccess] = useState<ReviewAccessState>("checking");
+  // null = loading, true = professor (blocked), false = student (allowed)
+  const [isProfessor, setIsProfessor] = useState<boolean | null>(null);
 
   const [starFilter, setStarFilter] = useState<number | null>(null);
   const [courseFilter, setCourseFilter] = useState<string>("All");
@@ -111,6 +107,10 @@ function ProfessorView({ user }: { user: User }) {
   useEffect(() => {
     async function load() {
       try {
+        // Read isProfessor from user doc once — no API call needed
+        const userSnap = await getDoc(doc(db, "users", user.uid));
+        setIsProfessor(userSnap.exists() ? (userSnap.data()?.isProfessor ?? false) : false);
+
         const profSnap = await getDoc(doc(db, "professors", professorId));
         if (!profSnap.exists()) { setNotFound(true); return; }
         const profData = { id: profSnap.id, ...profSnap.data() } as Professor;
@@ -131,15 +131,7 @@ function ProfessorView({ user }: { user: User }) {
       }
     }
     load();
-  }, [professorId]);
-
-  useEffect(() => {
-    let active = true;
-    canUserWriteReviews(user.email)
-      .then((canWrite) => { if (!active) return; setReviewAccess(canWrite ? "allowed" : "blocked"); })
-      .catch(() => { if (!active) return; setReviewAccess("allowed"); });
-    return () => { active = false; };
-  }, [user.email]);
+  }, [professorId, user.uid]);
 
   function handleVoteUpdate(reviewId: string, newVotes: { helpful: number; not_helpful: number }, userVote: string | null) {
     setReviews((prev) =>
@@ -207,7 +199,7 @@ function ProfessorView({ user }: { user: User }) {
   }
 
   const hasReviews = reviews.length > 0;
-  const canWriteReview = reviewAccess === "allowed";
+  const canWriteReview = isProfessor === false;
   const verifiedCount = reviews.filter((r) => r.verified).length;
   const unverifiedCount = reviews.filter((r) => !r.verified).length;
   const verifiedAvg = verifiedCount > 0
@@ -251,12 +243,14 @@ function ProfessorView({ user }: { user: User }) {
               : "cursor-not-allowed bg-gray-300 dark:bg-gray-700 text-gray-600 dark:text-gray-300"
               }`}
           >
-            {canWriteReview ? "✏️ Write a Review" : "✏️ Review Disabled"}
+            {canWriteReview ? "✏️ Write a Review" : "✏️ Review Disabled for Professor Users"}
           </button>
         </div>
 
-        {!canWriteReview && (
-          <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">Professor accounts cannot submit reviews.</p>
+        {!canWriteReview && isProfessor !== null && (
+          <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
+            You&apos;re in professor mode. Disable grader mode on your dashboard to submit reviews.
+          </p>
         )}
 
         {professor.bio && (
@@ -362,7 +356,6 @@ function ProfessorView({ user }: { user: User }) {
 
           {hasReviews && (
             <div className="flex flex-wrap gap-3">
-              {/* Star filter */}
               <div className="flex items-center gap-1.5">
                 <span className="text-xs text-gray-500 dark:text-gray-400">Stars:</span>
                 <button type="button" onClick={() => setStarFilter(null)}
@@ -377,7 +370,6 @@ function ProfessorView({ user }: { user: User }) {
                 ))}
               </div>
 
-              {/* Course filter */}
               <select
                 value={courseFilter}
                 onChange={(e) => setCourseFilter(e.target.value)}
@@ -389,7 +381,6 @@ function ProfessorView({ user }: { user: User }) {
                 ))}
               </select>
 
-              {/* Campus filter */}
               {reviewCampuses.length > 1 && (
                 <select
                   value={campusFilter}
@@ -401,13 +392,11 @@ function ProfessorView({ user }: { user: User }) {
                 </select>
               )}
 
-              {/* Verified toggle */}
               <button type="button" onClick={() => setVerifiedOnly((v) => !v)}
                 className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${verifiedOnly ? "bg-green-600 text-white" : "bg-gray-100 dark:bg-gray-700 text-gray-600 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600"}`}>
                 ✓ Verified only
               </button>
 
-              {/* Sort */}
               <div className="flex items-center rounded-full border border-gray-200 dark:border-gray-700 overflow-hidden text-xs">
                 <button type="button" onClick={() => setSortOrder("posted")}
                   className={`px-3 py-1 transition-colors ${sortOrder === "posted" ? "bg-husky-purple text-white" : "bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-700"}`}>
@@ -440,104 +429,6 @@ function ProfessorView({ user }: { user: User }) {
           </div>
         )}
       </div>
-    </div>
-  );
-}
-
-// ─── IAsystem Panel ───────────────────────────────────────────────────────────
-
-function IAsystemPanel({ entries }: { entries: IAsystemEntry[] }) {
-  const [selectedIdx, setSelectedIdx] = useState(0);
-  if (!entries || entries.length === 0) return null;
-  const selected = entries[selectedIdx];
-
-  return (
-    <div className="rounded-lg bg-white dark:bg-gray-800 p-6 shadow-sm">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 mb-4">IASystem Ratings</h2>
-
-      <div className="mb-4 flex flex-wrap gap-2">
-        {entries.map((e, i) => (
-          <button
-            key={i}
-            type="button"
-            onClick={() => setSelectedIdx(i)}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${selectedIdx === i
-              ? "border-husky-purple bg-husky-purple text-white"
-              : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-600 dark:text-gray-300 hover:border-husky-purple hover:text-husky-purple dark:hover:text-husky-purpleLight"
-              }`}
-          >
-            {e.course_code} · {e.quarter} {e.year} {e.section && `· §${e.section}`}
-          </button>
-        ))}
-      </div>
-
-      {selected && (
-        <>
-          <div className="grid grid-cols-1 gap-6 sm:grid-cols-2">
-            <div className="space-y-3">
-              {(Object.keys(SUMMATIVE_LABELS) as (keyof IAsystemEntry["summative_items"])[]).map((key) => {
-                const val = selected.summative_items[key];
-                const pct = (val / 5) * 100;
-                return (
-                  <div key={key} className="space-y-1">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs text-gray-600 dark:text-gray-400">{SUMMATIVE_LABELS[key]}</span>
-                      <span className="text-xs font-medium text-gray-700 dark:text-gray-300 w-8 text-right">
-                        {val > 0 ? val.toFixed(1) : "—"}
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-gray-100 dark:bg-gray-700">
-                      <div
-                        className="h-1.5 rounded-full bg-husky-purple dark:bg-husky-purpleLight transition-all"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-col gap-3">
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col items-center justify-center rounded-xl bg-husky-light dark:bg-husky-purple/20 py-3 px-4 gap-0.5">
-                  <div className="flex items-center gap-1">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">Overall</span>
-                    <Tooltip text="Average of the four summative items. Reported on a 0–5 scale." />
-                  </div>
-                  <span className="text-2xl font-bold text-husky-purple dark:text-husky-purpleLight">
-                    {selected.overall_summative > 0 ? selected.overall_summative.toFixed(1) : "—"}
-                  </span>
-                  <span className="text-xs text-gray-400 dark:text-gray-500">out of 5.0</span>
-                </div>
-
-                <div className="flex flex-col items-center justify-center rounded-xl bg-husky-light dark:bg-husky-purple/20 py-3 px-4 gap-0.5">
-                  <div className="flex items-center gap-1">
-                    <span className="text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500">CEI</span>
-                    <Tooltip text="Course Evaluation Index — a composite score weighted across all evaluation items. Reported on a 1–7 scale." />
-                  </div>
-                  <span className="text-2xl font-bold text-husky-purple dark:text-husky-purpleLight">
-                    {selected.cei > 0 ? selected.cei.toFixed(1) : "—"}
-                  </span>
-                  <span className="text-xs text-gray-400 dark:text-gray-500">out of 7.0</span>
-                </div>
-              </div>
-
-              <p className="text-xs text-gray-400 dark:text-gray-500 text-center">
-                {selected.responses} / {selected.enrollment} responses
-              </p>
-            </div>
-          </div>
-
-          {selected.ai_summary && (
-            <div className="mt-4 rounded-md border border-husky-light dark:border-husky-purple/30 bg-husky-light/40 dark:bg-husky-purple/10 px-4 py-3">
-              <p className="text-xs font-semibold uppercase tracking-wide text-gray-400 dark:text-gray-500 mb-1">Student Comments Summary</p>
-              <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">{selected.ai_summary}</p>
-            </div>
-          )}
-        </>
-      )}
-
-      <p className="mt-3 text-xs text-gray-400 dark:text-gray-500">Source: UW IASystem official evaluation data.</p>
     </div>
   );
 }
@@ -697,7 +588,6 @@ function ReviewCard({
   const router = useRouter();
   const isOwner = r.author_id === currentUser.uid;
 
-  // Cast to record to safely read dynamic per-user vote fields
   const userVotedHelpful = r[`voter_helpful_${currentUser.uid}`] === true;
   const userVotedNotHelpful = r[`voter_not_helpful_${currentUser.uid}`] === true;
 
@@ -765,9 +655,7 @@ function ReviewCard({
   return (
     <>
       <div className="rounded-lg border border-gray-100 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 p-4 space-y-2">
-        {/* Top row */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Left: identity */}
           <div className="flex items-center gap-2">
             <StarRow rating={r.scores.overall} size="sm" />
             <span className="text-xs font-medium text-gray-700 dark:text-gray-300">{r.course.code}</span>
@@ -775,7 +663,6 @@ function ReviewCard({
             <span className="rounded-full bg-gray-100 dark:bg-gray-700 px-2 py-0.5 text-xs text-gray-500 dark:text-gray-400">{r.campus}</span>
           </div>
 
-          {/* Right: scores/meta + owner actions */}
           <div className="flex flex-wrap items-center gap-2">
             {r.verified ? (
               <span className="flex items-center gap-1 rounded-full bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-800 px-2 py-0.5 text-xs font-medium text-green-700 dark:text-green-400">✓ Verified</span>
@@ -787,10 +674,9 @@ function ReviewCard({
             <span className="text-xs text-gray-500 dark:text-gray-400">Diff <span className="font-medium text-gray-700 dark:text-gray-300">{r.scores.difficulty}</span></span>
             {r.scores.would_take_again
               ? <span className="text-xs text-green-600 dark:text-green-400 font-medium">Would take again ✓</span>
-              : <span className="text-xs text-red-500 dark:text-red-400 font-medium">Wouldn't take again</span>}
+              : <span className="text-xs text-red-500 dark:text-red-400 font-medium">Wouldn&apos;t take again</span>}
             {postedDate && <span className="text-xs text-gray-400 dark:text-gray-500">· Posted {postedDate}</span>}
 
-            {/* Owner actions — gear dropdown */}
             {isOwner && (
               <div className="relative ml-1">
                 <button
@@ -803,7 +689,6 @@ function ReviewCard({
                 </button>
                 {showOwnerMenu && (
                   <>
-                    {/* Click-outside backdrop */}
                     <div className="fixed inset-0 z-10" onClick={() => setShowOwnerMenu(false)} />
                     <div className="absolute right-0 top-full mt-1 z-20 w-28 rounded-md border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 shadow-md overflow-hidden">
                       <button
@@ -828,10 +713,8 @@ function ReviewCard({
           </div>
         </div>
 
-        {/* Body */}
         <p className="text-sm text-gray-700 dark:text-gray-300 leading-relaxed">{r.body}</p>
 
-        {/* Tags */}
         {r.tags && r.tags.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-1">
             {r.tags.map((t) => (
@@ -840,7 +723,6 @@ function ReviewCard({
           </div>
         )}
 
-        {/* Bottom row: votes (left) + last edited (right) */}
         <div className="flex items-center justify-between pt-1 gap-2">
           <div className="flex items-center gap-1.5">
             <span className="text-xs text-gray-400 dark:text-gray-500">Helpful?</span>
@@ -849,8 +731,8 @@ function ReviewCard({
               onClick={() => handleVote("helpful")}
               disabled={voting}
               className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors disabled:opacity-60 ${userVotedHelpful
-                  ? "border-green-400 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400"
-                  : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-green-400 hover:text-green-600"
+                ? "border-green-400 bg-green-50 dark:bg-green-900/20 text-green-700 dark:text-green-400"
+                : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-green-400 hover:text-green-600"
                 }`}
               aria-label="Mark as helpful"
             >
@@ -861,8 +743,8 @@ function ReviewCard({
               onClick={() => handleVote("not_helpful")}
               disabled={voting}
               className={`flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium transition-colors disabled:opacity-60 ${userVotedNotHelpful
-                  ? "border-red-400 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400"
-                  : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-red-300 hover:text-red-500"
+                ? "border-red-400 bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400"
+                : "border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 text-gray-500 dark:text-gray-400 hover:border-red-300 hover:text-red-500"
                 }`}
               aria-label="Mark as not helpful"
             >
@@ -876,7 +758,6 @@ function ReviewCard({
         </div>
       </div>
 
-      {/* ── Delete confirmation modal ── */}
       {showDeleteModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4">
           <div className="w-full max-w-sm rounded-xl bg-white dark:bg-gray-800 p-6 shadow-xl space-y-4">
@@ -904,9 +785,7 @@ function ReviewCard({
               autoFocus
             />
 
-            {deleteError && (
-              <p className="text-xs text-red-600 dark:text-red-400">{deleteError}</p>
-            )}
+            {deleteError && <p className="text-xs text-red-600 dark:text-red-400">{deleteError}</p>}
 
             <div className="flex gap-2 pt-1">
               <button
@@ -964,7 +843,6 @@ function BuzzWord({ tag, count, total }: { tag: string; count: number; total: nu
   const weight = count / total;
   const size = weight > 0.5 ? "text-base" : weight > 0.3 ? "text-sm" : "text-xs";
   const isNegative = ["disorganized", "no-curve", "fast-paced", "test-heavy"].includes(tag);
-
   return (
     <div
       className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 border cursor-default ${isNegative

@@ -11,9 +11,6 @@ import { db } from "@/lib/firebaseClient";
 
 import AuthGuard from "@/components/AuthGuard";
 import ProfessorSearchModal from "@/components/ProfessorSearchModal";
-import { canUserWriteReviews } from "@/lib/reviewEligibility";
-
-type ReviewAccessState = "checking" | "allowed" | "blocked";
 
 type UserReview = {
   id: string;
@@ -45,8 +42,10 @@ export default function DashboardPage() {
 function DashboardView({ user }: { user: User }) {
   const router = useRouter();
   const [searchMode, setSearchMode] = useState<"review" | "ias" | null>(null);
-  const [reviewAccess, setReviewAccess] = useState<ReviewAccessState>("checking");
   const [professorBlockedOpen, setProfessorBlockedOpen] = useState(false);
+  // isProfessor: null = loading, true = professor (blocked), false = student (allowed)
+  const [isProfessor, setIsProfessor] = useState<boolean | null>(null);
+  const [graderToggling, setGraderToggling] = useState(false);
   const [userReviews, setUserReviews] = useState<UserReview[]>([]);
   const [recentProfessors, setRecentProfessors] = useState<RecentProfessor[]>([]);
   const [reviewCount, setReviewCount] = useState<number | null>(null);
@@ -55,9 +54,11 @@ function DashboardView({ user }: { user: User }) {
   useEffect(() => {
     let active = true;
 
-    canUserWriteReviews(user.email)
-      .then((canWrite) => { if (active) setReviewAccess(canWrite ? "allowed" : "blocked"); })
-      .catch(() => { if (active) setReviewAccess("allowed"); });
+    // Read isProfessor from user doc once on load
+    getDoc(doc(db, "users", user.uid)).then((snap) => {
+      if (!active) return;
+      setIsProfessor(snap.exists() ? (snap.data()?.isProfessor ?? false) : false);
+    });
 
     // Fetch user's last 5 reviews
     const reviewsQ = query(
@@ -75,9 +76,7 @@ function DashboardView({ user }: { user: User }) {
       await Promise.all(
         profIds.map(async (pid) => {
           const profDoc = await getDoc(doc(db, "professors", pid));
-          if (profDoc.exists()) {
-            profNames[pid] = profDoc.data().name as string;
-          }
+          if (profDoc.exists()) profNames[pid] = profDoc.data().name as string;
         })
       );
 
@@ -92,6 +91,7 @@ function DashboardView({ user }: { user: User }) {
     getCountFromServer(countQ).then((snap) => {
       if (active) setReviewCount(snap.data().count);
     });
+
     const profCountQ = query(collection(db, "reviews"), where("author_id", "==", user.uid));
     getDocs(profCountQ).then((snap) => {
       if (!active) return;
@@ -102,7 +102,7 @@ function DashboardView({ user }: { user: User }) {
     const profsQ = query(
       collection(db, "professors"),
       orderBy("ratings_count", "desc"),
-      limit(3),
+      limit(5),
     );
     getDocs(profsQ).then((snap) => {
       if (!active) return;
@@ -110,10 +110,29 @@ function DashboardView({ user }: { user: User }) {
     });
 
     return () => { active = false; };
-  }, [user.email]);
+  }, [user.uid]);
+
+  async function handleGraderToggle() {
+    if (isProfessor === null) return;
+    setGraderToggling(true);
+    const newValue = !isProfessor;
+    try {
+      const token = await user.getIdToken();
+      const res = await fetch("/api/auth/toggle-professor", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ isProfessor: newValue }),
+      });
+      if (res.ok) setIsProfessor(newValue);
+    } catch {
+      // ignore — toggle stays where it was
+    } finally {
+      setGraderToggling(false);
+    }
+  }
 
   function handleSubmitReviewClick() {
-    if (reviewAccess === "blocked") {
+    if (isProfessor) {
       setProfessorBlockedOpen(true);
     } else {
       setSearchMode("review");
@@ -121,7 +140,7 @@ function DashboardView({ user }: { user: User }) {
   }
 
   const initials = (user.displayName ?? user.email ?? "U")
-    .split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+    .split(" ").map((w: string) => w[0]).slice(0, 2).join("").toUpperCase();
 
   const formatPosted = (seconds: number) =>
     new Date(seconds * 1000).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
@@ -142,7 +161,7 @@ function DashboardView({ user }: { user: User }) {
               <span className="text-lg">🚫</span>
             </div>
             <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
-              Reviews not available
+              Review Disabled for Professor Users
             </h2>
             <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
               Professor accounts cannot submit reviews. This platform is for students only.
@@ -193,6 +212,29 @@ function DashboardView({ user }: { user: User }) {
             </p>
           </div>
         </div>
+
+        {isProfessor !== null && (
+          <div className="flex flex-col items-end gap-1">
+            <p className="text-xs font-medium text-gray-700 dark:text-gray-200">
+              {isProfessor ? "Professor Mode" : "Student Mode"}
+            </p>
+            <button
+              type="button"
+              onClick={handleGraderToggle}
+              disabled={graderToggling}
+              className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors focus:outline-none disabled:opacity-50 ${isProfessor ? "bg-husky-purple" : "bg-gray-200 dark:bg-gray-700"
+                }`}
+            >
+              <span
+                className={`inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform ${isProfessor ? "translate-x-6" : "translate-x-1"
+                  }`}
+              />
+            </button>
+            <p className="text-xs text-gray-400 dark:text-gray-500">
+              {isProfessor ? "Reviews blocked" : "Reviews allowed"}
+            </p>
+          </div>
+        )}
       </header>
 
       {/* ── Nav cards ── */}
@@ -211,7 +253,6 @@ function DashboardView({ user }: { user: User }) {
           </span>
         </button>
 
-        {/* ── Submit Review ── */}
         <ActionCard
           title="Submit Review"
           body="Post a structured review with ratings, difficulty, and written feedback."
@@ -225,7 +266,6 @@ function DashboardView({ user }: { user: User }) {
 
       {/* ── Reviews + Recent professors ── */}
       <div className="grid gap-8 sm:grid-cols-2">
-        {/* Your reviews */}
         <div>
           <p className="mb-3 text-xs font-medium uppercase tracking-widest text-gray-400 dark:text-gray-500">
             Your reviews
@@ -269,7 +309,6 @@ function DashboardView({ user }: { user: User }) {
           )}
         </div>
 
-        {/* Recently reviewed professors */}
         <div>
           <p className="mb-3 text-xs font-medium uppercase tracking-widest text-gray-400 dark:text-gray-500">
             Recently reviewed professors
