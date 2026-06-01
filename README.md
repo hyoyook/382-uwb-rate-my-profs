@@ -9,6 +9,7 @@ AI moderation gate before it is published.
 
 - **Live application:** <https://382-uwb-rate-my-profs.vercel.app/>
 - **Project website (overview / technical docs / user guide):** <https://382-uwb-rate-my-profs.vercel.app/about>
+- **GitHub repository:** <https://github.com/hyoyook/382-uwb-rate-my-profs>
 - **Course:** CSS 382, University of Washington Bothell
 - **Team:** Alec Situ, Hyobin Yook, Bennett Anderson
 
@@ -35,6 +36,8 @@ AI moderation gate before it is published.
     name, department, course, campus, and minimum rating.
   - Professor profile pages showing official IASystem numerical ratings, the
     verified review list, and an AI-generated summary.
+  - A dedicated IASystem ratings page with trend charts, course leaderboards,
+    response breakdowns, and written evaluation comments.
   - A structured review submission form (scores, would-take-again, written
     review, optional tags) protected by identity verification, a per-user rate
     limit, a uniqueness constraint, and an AI moderation pass.
@@ -56,9 +59,8 @@ server-side only.
   random via Fisher–Yates), asks Gemini for a 2–3 sentence neutral overview of
   teaching style, workload/difficulty, and overall sentiment, and persists the
   result with the review count and a timestamp so profile pages render without
-  recomputing. The professor profile page fetches this endpoint directly. Below
-  5 reviews the app shows reviews verbatim with a "limited data" indicator; at
-  zero it shows only IASystem ratings.
+  recomputing. Below 5 reviews the app shows reviews verbatim with a "limited
+  data" indicator; at zero it shows only IASystem ratings.
 - **Submission moderation** — `app/api/reviews/route.ts`. Every review must pass
   a Gemini moderation check before it is written. The model rejects promotional
   content/links, personal attacks with no academic substance, off-topic
@@ -74,13 +76,12 @@ server-side only.
 - [Firebase Auth](https://firebase.google.com/docs/auth) (Google provider, gated
   to `@uw.edu`).
 - [Cloud Firestore](https://firebase.google.com/docs/firestore) —
-  `professors`, `reviews`, and `users` collections.
+  `professors`, `reviews`, `users`, `ias-reviews`, and `embeddings` collections.
 - [Firebase Admin SDK](https://firebase.google.com/docs/admin/setup) for
   server-side ID-token verification in API routes.
 - [Google Gemini](https://ai.google.dev/) (`gemini-2.5-flash`) via
   `@google/generative-ai` for summarization and moderation.
-- [Netlify](https://www.netlify.com/) deployment via the official
-  `@netlify/plugin-nextjs` runtime.
+- [Vercel](https://vercel.com/) deployment via the official Next.js runtime.
 
 ## 4. Routes
 
@@ -91,6 +92,7 @@ Pages:
 - `/dashboard` — protected; redirects to `/login` when signed out.
 - `/search` — professor catalog with name/department/course/campus/rating filters.
 - `/professors/[id]` — professor profile: IASystem ratings, reviews, AI summary.
+- `/professors/[id]/ias` — full IASystem ratings page with trend charts, course leaderboard, and written comments.
 - `/professors/[id]/review` — structured review submission form.
 - `/about` — public project website (Project Overview, Technical Documentation,
   User Guide).
@@ -99,8 +101,12 @@ API routes:
 
 - `POST /api/auth/verify` — server-side ID-token verification + user upsert.
 - `GET  /api/auth/review-eligibility` — whether the signed-in user may review.
+- `POST /api/auth/toggle-professor` — toggles `isProfessor` for grader accounts.
 - `GET  /api/summary/[id]` — generate/return the AI summary for a professor.
 - `POST /api/reviews` — validated, rate-limited, moderated review submission.
+- `PATCH /api/reviews` — edit an existing review (owner only).
+- `DELETE /api/reviews` — delete an existing review (owner only).
+- `POST /api/reviews/[id]/vote` — helpful / not-helpful vote on a review.
 
 ## 5. Install dependencies
 
@@ -117,8 +123,14 @@ Requires Node.js 18.18+ (Next.js 14 baseline).
    Copy the `firebaseConfig` values — these become the `NEXT_PUBLIC_FIREBASE_*`
    variables.
 3. **Firestore:** *Build → Firestore Database* → create a database (production
-   mode). The app uses `professors`, `reviews`, and `users` collections.
-4. **Service account (Admin SDK):** *Project settings → Service accounts →
+   mode). The app uses `professors`, `reviews`, `users`, and `ias-reviews` collections.
+4. **Firestore Security Rules:** deploy `firestore.rules` via:
+
+   ```bash
+   npx firebase-tools deploy --only firestore:rules
+   ```
+
+5. **Service account (Admin SDK):** *Project settings → Service accounts →
    Firebase Admin SDK* → **Generate new private key**. From the JSON you need:
    - `project_id` → `FIREBASE_ADMIN_PROJECT_ID`
    - `client_email` → `FIREBASE_ADMIN_CLIENT_EMAIL`
@@ -130,7 +142,7 @@ Requires Node.js 18.18+ (Next.js 14 baseline).
 1. Firebase console → *Build → Authentication → Sign-in method*.
 2. Enable **Google**, set a support email, save.
 3. *Authentication → Settings → Authorized domains*: add `localhost` and your
-   Netlify preview/production domain(s).
+   Vercel preview/production domain(s).
 
 > The `hd=uw.edu` hint in `lib/firebaseClient.ts` is a UX hint only. It does
 > **not** enforce the domain restriction — the server route does (see §9).
@@ -180,8 +192,9 @@ the client cannot bypass this check.
   overwrites rather than stacking a second vote.
 - **Rate limiting:** `RATE_LIMIT_MAX = 3` reviews per user per 24 hours blocks
   brigading.
-- **Professors cannot review:** accounts matching a known-professor email set are
-  blocked from submitting.
+- **Professors cannot review:** `isProfessor` is written to the user doc at
+  sign-in by matching the email against the `professors` collection. Professor
+  accounts are blocked from submitting reviews at both the UI and API layers.
 - **AI moderation gate + regex pre-filter** on every submission (see §2).
 - **Aggregate integrity:** the professor's running rating average is updated
   inside a Firestore transaction on each accepted review.
@@ -204,43 +217,76 @@ npx ts-node --project tsconfig.seed.json scripts/import_catalog.ts
 npx ts-node --project tsconfig.seed.json scripts/recalculate_aggregates.ts
 ```
 
-## 13. Deploy to Netlify
+Other available scripts:
+
+```bash
+scripts/import_professors_seed.ts   # alternate professor seed
+scripts/import_rmp_reviews.ts       # import Rate My Professor review data
+scripts/seed_verified_reviews.ts    # seed verified review stubs
+scripts/seed_topup_reviews.ts       # top up review counts
+scripts/fix_ratings_count.ts        # repair aggregate rating counts
+scripts/update_professor_emails.ts  # backfill professor email fields
+scripts/test_moderation.ts          # run moderation test cases
+```
+
+## 13. Deploy to Vercel
 
 1. Push to GitHub.
-2. Netlify → **Add new site → Import an existing project** → connect the repo.
-3. Netlify auto-detects Next.js via `netlify.toml` and `@netlify/plugin-nextjs`.
-4. Add every variable from §8 (including `GEMINI_API_KEY`) under *Site settings →
-   Build & deploy → Environment*. For `FIREBASE_ADMIN_PRIVATE_KEY`, paste the
+2. Vercel → **Add new project → Import Git repository** → connect the repo.
+3. Vercel auto-detects Next.js and configures the build automatically.
+4. Add every variable from §8 (including `GEMINI_API_KEY`) under *Project Settings →
+   Environment Variables*. For `FIREBASE_ADMIN_PRIVATE_KEY`, paste the
    value with literal `\n` sequences intact.
-5. After the first deploy, add the Netlify domain to Firebase *Authorized
+5. After the first deploy, add the Vercel domain to Firebase *Authorized
    domains* so Google Sign-In works in production.
 
 ## Project layout
 
 ```
 app/
-  page.tsx                          # / landing
-  login/page.tsx                    # /login
-  dashboard/page.tsx                # /dashboard (protected)
-  search/page.tsx                   # /search
-  about/page.tsx                    # /about (project website)
-  professors/[id]/page.tsx          # professor profile + AI summary
-  professors/[id]/review/page.tsx   # review submission form
-  api/auth/verify/route.ts          # server-side ID-token verification
-  api/auth/review-eligibility/route.ts
-  api/summary/[id]/route.ts         # Gemini review summarization
-  api/reviews/route.ts              # validated/rate-limited/moderated submission
-components/                         # Navbar, AuthGuard, GoogleSignInButton, ...
+  page.tsx                              # / landing
+  login/page.tsx                        # /login
+  dashboard/page.tsx                    # /dashboard (protected)
+  search/page.tsx                       # /search
+  about/page.tsx                        # /about (project website)
+  professors/[id]/page.tsx              # professor profile + AI summary
+  professors/[id]/ias/page.tsx          # full IASystem ratings page
+  professors/[id]/review/page.tsx       # review submission form
+  api/auth/verify/route.ts              # server-side ID-token verification
+  api/auth/review-eligibility/route.ts  # professor eligibility check
+  api/auth/toggle-professor/route.ts    # grader mode toggle
+  api/summary/[id]/route.ts             # Gemini review summarization
+  api/reviews/route.ts                  # validated/rate-limited/moderated submission
+  api/reviews/[id]/vote/route.ts        # helpful / not-helpful voting
+components/
+  AuthGuard.tsx                         # client-side route guard
+  GoogleSignInButton.tsx
+  Navbar.tsx
+  ProfessorSearchModal.tsx
+  ThemeToggle.tsx
 lib/
-  firebaseClient.ts                 # browser Firebase init
-  firebaseAdmin.ts                  # server-only Admin SDK init
-  serverAuth.ts                     # requireUwUser token gate
-  gemini.ts                         # Gemini model (gemini-2.5-flash)
-  auth.ts                           # sign-in / sign-out helpers
-  firestore.ts                      # Firestore helpers
+  firebaseClient.ts                     # browser Firebase init
+  firebaseAdmin.ts                      # server-only Admin SDK init
+  serverAuth.ts                         # requireUwUser token gate
+  gemini.ts                             # Gemini model (gemini-2.5-flash)
+  auth.ts                               # sign-in / sign-out helpers
+  authConfig.ts                         # shared domain constants (no Firebase dep)
+  firestore.ts                          # Firestore helpers + user upsert
+  reviewEligibility.ts                  # client-side review eligibility helper
 scripts/
-  import_catalog.ts                 # seed 131 UW Bothell professors
-  recalculate_aggregates.ts         # recompute rating averages
+  import_catalog.ts                     # seed 131 UW Bothell professors
+  recalculate_aggregates.ts             # recompute rating averages
+  import_professors_seed.ts
+  import_rmp_reviews.ts
+  seed_verified_reviews.ts
+  seed_topup_reviews.ts
+  fix_ratings_count.ts
+  update_professor_emails.ts
+  test_moderation.ts
+firestore.rules                         # Firestore security rules
+firebase.json                           # Firebase CLI config
+Docs/
+  PROPOSAL.md                           # original project proposal
 ```
 
 ## License
