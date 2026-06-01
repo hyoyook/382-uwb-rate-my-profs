@@ -11,7 +11,6 @@ import { db } from "@/lib/firebaseClient";
 
 import AuthGuard from "@/components/AuthGuard";
 import ProfessorSearchModal from "@/components/ProfessorSearchModal";
-import { signOutCurrentUser } from "@/lib/auth";
 import { canUserWriteReviews } from "@/lib/reviewEligibility";
 
 type ReviewAccessState = "checking" | "allowed" | "blocked";
@@ -19,7 +18,7 @@ type ReviewAccessState = "checking" | "allowed" | "blocked";
 type UserReview = {
   id: string;
   professor_id: string;
-  professor_name?: string; // resolved after fetch
+  professor_name?: string;
   body: string;
   course: { code: string; name: string };
   term: { quarter: string; year: number };
@@ -45,10 +44,9 @@ export default function DashboardPage() {
 
 function DashboardView({ user }: { user: User }) {
   const router = useRouter();
-  const [loggingOut, setLoggingOut] = useState(false);
   const [searchMode, setSearchMode] = useState<"review" | "ias" | null>(null);
-  const [reviewModalOpen, setReviewModalOpen] = useState(false);
   const [reviewAccess, setReviewAccess] = useState<ReviewAccessState>("checking");
+  const [professorBlockedOpen, setProfessorBlockedOpen] = useState(false);
   const [userReviews, setUserReviews] = useState<UserReview[]>([]);
   const [recentProfessors, setRecentProfessors] = useState<RecentProfessor[]>([]);
   const [reviewCount, setReviewCount] = useState<number | null>(null);
@@ -72,7 +70,6 @@ function DashboardView({ user }: { user: User }) {
       if (!active) return;
       const reviews = snap.docs.map((d) => ({ id: d.id, ...d.data() } as UserReview));
 
-      // Resolve professor names using doc IDs directly
       const profIds = [...new Set(reviews.map((r) => r.professor_id))];
       const profNames: Record<string, string> = {};
       await Promise.all(
@@ -91,7 +88,6 @@ function DashboardView({ user }: { user: User }) {
       })));
     });
 
-    // Count user's reviews and unique professors
     const countQ = query(collection(db, "reviews"), where("author_id", "==", user.uid));
     getCountFromServer(countQ).then((snap) => {
       if (active) setReviewCount(snap.data().count);
@@ -103,7 +99,6 @@ function DashboardView({ user }: { user: User }) {
       setProfCount(unique.size);
     });
 
-    // Fetch recently active(reviwed) professors
     const profsQ = query(
       collection(db, "professors"),
       orderBy("ratings_count", "desc"),
@@ -117,10 +112,12 @@ function DashboardView({ user }: { user: User }) {
     return () => { active = false; };
   }, [user.email]);
 
-  async function handleLogout() {
-    setLoggingOut(true);
-    await signOutCurrentUser();
-    router.replace("/login");
+  function handleSubmitReviewClick() {
+    if (reviewAccess === "blocked") {
+      setProfessorBlockedOpen(true);
+    } else {
+      setSearchMode("review");
+    }
   }
 
   const initials = (user.displayName ?? user.email ?? "U")
@@ -136,6 +133,30 @@ function DashboardView({ user }: { user: User }) {
         mode={searchMode ?? "review"}
         onClose={() => setSearchMode(null)}
       />
+
+      {/* ── Professor blocked popup ── */}
+      {professorBlockedOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50">
+          <div className="w-full max-w-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-900 p-6 shadow-xl">
+            <div className="mb-4 flex h-10 w-10 items-center justify-center rounded-full bg-red-50 dark:bg-red-900/20">
+              <span className="text-lg">🚫</span>
+            </div>
+            <h2 className="text-base font-semibold text-gray-900 dark:text-gray-100">
+              Reviews not available
+            </h2>
+            <p className="mt-2 text-sm text-gray-500 dark:text-gray-400">
+              Professor accounts cannot submit reviews. This platform is for students only.
+            </p>
+            <button
+              type="button"
+              onClick={() => setProfessorBlockedOpen(false)}
+              className="mt-5 w-full rounded-md bg-husky-purple px-4 py-2 text-sm font-medium text-white hover:bg-husky-purple/90 transition"
+            >
+              Got it
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ── Header ── */}
       <header className="flex flex-wrap items-center justify-between gap-4">
@@ -172,14 +193,6 @@ function DashboardView({ user }: { user: User }) {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={handleLogout}
-          disabled={loggingOut}
-          className="rounded-md border border-gray-300 dark:border-gray-600 bg-white dark:bg-gray-800 px-3 py-1.5 text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-50 dark:hover:bg-gray-900 disabled:opacity-60"
-        >
-          {loggingOut ? "Signing out…" : "Log out"}
-        </button>
       </header>
 
       {/* ── Nav cards ── */}
@@ -198,51 +211,13 @@ function DashboardView({ user }: { user: User }) {
           </span>
         </button>
 
-        {/* ── Active card: Submit Review ── */}
+        {/* ── Submit Review ── */}
         <ActionCard
           title="Submit Review"
           body="Post a structured review with ratings, difficulty, and written feedback."
           icon="✏️"
-          onClick={() => setSearchMode("review")}
+          onClick={handleSubmitReviewClick}
         />
-
-        {/* ── Active card: IASystem Ratings ── */}
-        <ActionCard
-          title="IASystem Ratings"
-          body="View numerical ordinal ratings from official course evaluations."
-          icon="🏛️"
-          onClick={() => setSearchMode("ias")}
-        />
-
-        {/* ── Placeholder cards ── */}
-        <PlaceholderCard
-          title="AI Review Summaries"
-          body="Skim long review threads with model-generated overviews."
-        />
-        <button
-          type="button"
-          onClick={() => setReviewModalOpen(true)}
-          disabled={reviewAccess !== "allowed"}
-          className={`rounded-lg border bg-white dark:bg-gray-800 p-4 text-left flex items-center justify-between gap-4 transition ${reviewAccess !== "allowed"
-            ? "border-gray-200 dark:border-gray-700 opacity-60 cursor-not-allowed"
-            : "border-gray-200 dark:border-gray-700 hover:border-husky-purple/50"
-            }`}
-        >
-          <div>
-            <p className="text-sm font-medium text-gray-800 dark:text-gray-200">✏️ Submit a review</p>
-            <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">
-              {reviewAccess === "blocked"
-                ? "Professor accounts cannot submit reviews."
-                : "Post ratings, difficulty, and written feedback."}
-            </p>
-          </div>
-          <span className={`flex-shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium border ${reviewAccess === "blocked"
-            ? "bg-gray-100 dark:bg-gray-700 border-gray-200 dark:border-gray-600 text-gray-500 dark:text-gray-400"
-            : "bg-green-50 dark:bg-green-900/20 border-green-100 dark:border-green-800 text-green-700 dark:text-green-400"
-            }`}>
-            {reviewAccess === "blocked" ? "Restricted" : "Live"}
-          </span>
-        </button>
       </div>
 
       {/* ── Divider ── */}
@@ -333,6 +308,24 @@ function DashboardView({ user }: { user: User }) {
         </div>
       </div>
     </section>
+  );
+}
+
+function ActionCard({ title, body, icon, onClick }: { title: string; body: string; icon: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="rounded-lg border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 p-4 text-left flex items-center justify-between gap-4 hover:border-husky-purple/50 transition"
+    >
+      <div>
+        <p className="text-sm font-medium text-gray-800 dark:text-gray-200">{icon} {title}</p>
+        <p className="mt-1 text-sm text-gray-500 dark:text-gray-400">{body}</p>
+      </div>
+      <span className="flex-shrink-0 rounded-full bg-green-50 dark:bg-green-900/20 border border-green-100 dark:border-green-800 px-2.5 py-0.5 text-xs font-medium text-green-700 dark:text-green-400">
+        Live
+      </span>
+    </button>
   );
 }
 
