@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireUwUser } from "@/lib/serverAuth";
-import { flashModel } from "@/lib/gemini";
+import { getFlashModel } from "@/lib/gemini";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,13 +28,11 @@ export async function GET(
     req: NextRequest,
     { params }: { params: { id: string } }
 ) {
-    // 1. Auth — must be a verified @uw.edu account.
     const authResult = await requireUwUser(req);
     if (!authResult.ok) return authResult.response;
 
     const professorId = params.id;
 
-    // 2. Fetch all verified reviews for this professor
     const reviewsSnap = await adminDb
         .collection(REVIEWS_COLLECTION)
         .where("professor_id", "==", professorId)
@@ -48,7 +46,6 @@ export async function GET(
         );
     }
 
-    // 3. Select reviews: 5 most recent + up to 5 random from the rest
     const sorted = reviewsSnap.docs
         .map((d) => d.data())
         .sort((a, b) => (b.created_at?.seconds ?? 0) - (a.created_at?.seconds ?? 0));
@@ -58,7 +55,6 @@ export async function GET(
     const random = sampleRandom(rest, SAMPLE_RANDOM);
     const selected = [...recent, ...random];
 
-    // 4. Build prompt
     const reviewTexts = selected
         .map((r, i) => {
             const s = r.scores;
@@ -89,17 +85,15 @@ Reviews:
 ${reviewTexts}
 `.trim();
 
-    // 5. Call Gemini
     let summary: string;
     try {
-        const result = await flashModel.generateContent(prompt);
+        const result = await getFlashModel().generateContent(prompt);
         summary = result.response.text().trim();
     } catch (err) {
         console.error("[/api/summary] Gemini error:", err);
         return NextResponse.json({ error: "Failed to generate summary." }, { status: 500 });
     }
 
-    // 6. Persist to Firestore (non-fatal if it fails — still return the summary)
     try {
         await adminDb.collection(PROFESSORS_COLLECTION).doc(professorId).update({
             summary,
