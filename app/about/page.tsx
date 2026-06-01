@@ -12,6 +12,27 @@ export default function AboutPage() {
           of Washington students — by Alec Situ, Hyobin Yook, and Bennett
           Anderson for CSS 382 (Spring 2026).
         </p>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <a
+            href="https://382-uwb-rate-my-profs.vercel.app/"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-husky-purple/30 bg-husky-purple/10 px-3 py-1 text-xs font-medium text-husky-purple dark:text-husky-purpleLight hover:bg-husky-purple/20 transition-colors"
+          >
+            🌐 Live App
+          </a>
+          <a
+            href="https://github.com/hyoyook/382-uwb-rate-my-profs"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-full border border-gray-200 dark:border-gray-700 bg-white dark:bg-gray-800 px-3 py-1 text-xs font-medium text-gray-600 dark:text-gray-300 hover:border-gray-300 dark:hover:border-gray-600 transition-colors"
+          >
+            <svg className="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 24 24">
+              <path d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
+            </svg>
+            GitHub
+          </a>
+        </div>
       </div>
 
       {/* ── Platform Overview ─────────────────────────────────────── */}
@@ -57,7 +78,7 @@ export default function AboutPage() {
       <Block title="Technical documentation">
         <p className="mb-6 text-sm leading-relaxed text-gray-600 dark:text-gray-300">
           A single Next.js 14 (App Router) codebase handles both the React
-          frontend and all API routes, deployed to Netlify. Firestore is the
+          frontend and all API routes, deployed to Vercel. Firestore is the
           only database — per-professor embeddings are stored as float arrays,
           cosine similarity computed in the API route.
         </p>
@@ -93,8 +114,9 @@ export default function AboutPage() {
             { n: "01", title: "Sign in with your UW Google account", body: "Go to /login and click Sign in with Google. Select your @uw.edu account — any other Google account is rejected. Your token is verified server-side on every request." },
             { n: "02", title: "Browse professors", body: 'Search by name or course code (e.g. "CSS 343"). Use campus pills to filter by Bothell, Seattle, or Tacoma. Results show IASystem rating and a review preview.' },
             { n: "03", title: "Read a professor profile", body: "Profiles show IASystem ratings and peer reviews. Under 5 reviews: verbatim with a Limited data badge. At 5+: AI-generated summary. A Stale nudge appears when 3+ new reviews arrive since last generation." },
-            { n: "04", title: "Submit a review", body: "Click Write a review on any profile. Fill in course code, rating (1–5), difficulty, and whether you'd take this professor again. Max 1 review per course per quarter, 3 per 24-hour window." },
-            { n: "05", title: "Sign out", body: "Click the avatar menu top-right and select Log out. Your refresh token is revoked server-side on sign-out." },
+            { n: "04", title: "View IASystem ratings", body: "Click 'View IAS Reviews' on any professor profile to see the full IASystem page — trend charts of median ratings over time, course leaderboards, response breakdowns by term, and written evaluation comments." },
+            { n: "05", title: "Submit a review", body: "Click Write a review on any profile. Fill in course code, rating (1–5), difficulty, and whether you'd take this professor again. Max 1 review per course per quarter, 3 per 24-hour window." },
+            { n: "06", title: "Sign out", body: "Click Sign out in the top navigation bar. Your refresh token is revoked server-side on sign-out." },
           ].map(({ n, title, body }) => (
             <div key={n} className="flex gap-4 px-5 py-4 bg-white dark:bg-gray-800">
               <span className="flex-shrink-0 mt-0.5 text-[10px] font-medium tracking-wide text-husky-purple dark:text-husky-purpleLight bg-husky-purple/10 dark:bg-husky-purple/20 border border-husky-purple/20 dark:border-husky-purple/30 rounded px-1.5 py-0.5 h-fit">
