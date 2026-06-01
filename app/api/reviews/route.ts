@@ -52,23 +52,23 @@ async function findProfessorByEmail(email: string): Promise<ProfessorProfileLite
 }
 
 async function isProfessorAccount(email: string): Promise<boolean> {
-    console.log("[/api/reviews] Professor check conducted for email:", email);
+    process.env.NODE_ENV !== "production" && console.log("[/api/reviews] Professor check conducted for email:", email);
     const professor = await findProfessorByEmail(email);
     if (professor) {
-        console.log("[/api/reviews] Professor matched:", {
+        process.env.NODE_ENV !== "production" && console.log("[/api/reviews] Professor matched:", {
             professorId: professor.id,
             professorName: professor.name ?? "(unknown)",
             professorEmail: professor.email ?? email,
         });
         return true;
     }
-    console.log("[/api/reviews] Professor check result: no professor match", { email });
+    process.env.NODE_ENV !== "production" && console.log("[/api/reviews] Professor check result: no professor match", { email });
     return false;
 }
 
 async function moderateReview(body: string): Promise<{ pass: boolean; reason: string }> {
     if (!process.env.GEMINI_API_KEY) {
-        console.warn("[/api/reviews] GEMINI_API_KEY not set — skipping moderation");
+        process.env.NODE_ENV !== "production" && console.warn("[/api/reviews] GEMINI_API_KEY not set — skipping moderation");
         return { pass: true, reason: "moderation_skipped_no_key" };
     }
 
@@ -95,14 +95,14 @@ Review: "${body.replace(/"/g, '\\"')}"
             const raw = result.response.text().trim();
             const text = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/, "");
             const parsed = JSON.parse(text);
-            console.log("[moderation] passed:", { reviewBody: body.slice(0, 120), parsed });
+            process.env.NODE_ENV !== "production" && console.log("[moderation] passed:", { reviewBody: body.slice(0, 120), parsed });
             return parsed;
         } catch (err) {
             const errStr = String(err);
             const isQuotaError = errStr.includes("429") || errStr.includes("quota") || errStr.includes("RESOURCE_EXHAUSTED");
             if (isQuotaError && attempt < MAX_ATTEMPTS) {
                 const backoffMs = 2000 * attempt;
-                console.warn(`[/api/reviews] Gemini quota hit (attempt ${attempt}/${MAX_ATTEMPTS}), retrying in ${backoffMs}ms`);
+                process.env.NODE_ENV !== "production" && console.warn(`[/api/reviews] Gemini quota hit (attempt ${attempt}/${MAX_ATTEMPTS}), retrying in ${backoffMs}ms`);
                 await new Promise((res) => setTimeout(res, backoffMs));
                 continue;
             }

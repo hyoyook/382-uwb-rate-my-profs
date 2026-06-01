@@ -44,13 +44,13 @@ export default function AuthGuard({ children, redirectTo = "/login" }: Props) {
       // refreshed whenever a signed-in user lands on a protected page.
       void canUserWriteReviews(u.email)
         .then((canWrite) => {
-          console.log("[AuthGuard] Professor status check complete", {
+          process.env.NODE_ENV !== "production" && console.log("[AuthGuard] Professor status check complete", {
             email: u.email,
             canWriteReviews: canWrite,
           });
         })
         .catch((err) => {
-          console.error("[AuthGuard] Professor status check failed", {
+          process.env.NODE_ENV !== "production" && console.error("[AuthGuard] Professor status check failed", {
             email: u.email,
             error: err,
           });

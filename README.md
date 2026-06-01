@@ -7,8 +7,8 @@ alongside official IASystem numerical ratings, and submit their own structured
 reviews. Every reviewer is a verified UW account, and every submission passes an
 AI moderation gate before it is published.
 
-- **Live application:** https://382-rmh.netlify.app
-- **Project website (overview / technical docs / user guide):** https://382-rmh.netlify.app/about
+- **Live application:** <https://382-uwb-rate-my-profs.vercel.app/>
+- **Project website (overview / technical docs / user guide):** <https://382-uwb-rate-my-profs.vercel.app/about>
 - **Course:** CSS 382, University of Washington Bothell
 - **Team:** Alec Situ, Hyobin Yook, Bennett Anderson
 
