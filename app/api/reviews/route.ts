@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminDb } from "@/lib/firebaseAdmin";
 import { requireUwUser } from "@/lib/serverAuth";
-import { flashModel } from "@/lib/gemini";
+import { getFlashModel } from "@/lib/gemini";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -91,7 +91,7 @@ Review: "${body.replace(/"/g, '\\"')}"
     const MAX_ATTEMPTS = 3;
     for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
         try {
-            const result = await flashModel.generateContent(prompt);
+            const result = await getFlashModel().generateContent(prompt);
             const raw = result.response.text().trim();
             const text = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/, "");
             const parsed = JSON.parse(text);
@@ -182,7 +182,7 @@ export async function POST(req: NextRequest) {
     }
 
     // 6. Pre-filter spam
-    const spamPatterns = [/buy\s+my/i, /http/i, /\bsucks\b/i, /^[a-z\s]{1,6}(\s[a-z]{1,6}){3,}$/i];
+    const spamPatterns = [/buy\s+my/i, /http/i, /^[a-z\s]{1,6}(\s[a-z]{1,6}){3,}$/i];
     if (spamPatterns.some((p) => p.test(reviewBody))) {
         return NextResponse.json(
             { error: "Review did not pass moderation.", reason: "Contains spam or prohibited content." },
@@ -341,7 +341,7 @@ export async function PATCH(req: NextRequest) {
     }
 
     // Spam pre-filter
-    const spamPatterns = [/buy\s+my/i, /http/i, /\bsucks\b/i, /^[a-z\s]{1,6}(\s[a-z]{1,6}){3,}$/i];
+    const spamPatterns = [/buy\s+my/i, /http/i, /^[a-z\s]{1,6}(\s[a-z]{1,6}){3,}$/i];
     if (spamPatterns.some((p) => p.test(reviewBody))) {
         return NextResponse.json(
             { error: "Review did not pass moderation.", reason: "Contains spam or prohibited content." },
