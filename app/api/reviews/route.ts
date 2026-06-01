@@ -17,58 +17,16 @@ function isValidScore(n: unknown, min = 1, max = 5): boolean {
     return typeof n === "number" && Number.isInteger(n) && n >= min && n <= max;
 }
 
-type ProfessorProfileLite = {
-    id: string;
-    name?: string;
-    email?: string;
-};
+const USERS_COLLECTION = "users";
 
-async function findProfessorByEmail(email: string): Promise<ProfessorProfileLite | null> {
-    const normalized = email.trim().toLowerCase();
-
-    const exactSnap = await adminDb
-        .collection(PROFESSORS_COLLECTION)
-        .where("email", "==", email)
-        .limit(1)
-        .get();
-    if (!exactSnap.empty) {
-        const doc = exactSnap.docs[0];
-        return { id: doc.id, ...(doc.data() as Omit<ProfessorProfileLite, "id">) };
-    }
-
-    if (normalized !== email) {
-        const normalizedSnap = await adminDb
-            .collection(PROFESSORS_COLLECTION)
-            .where("email", "==", normalized)
-            .limit(1)
-            .get();
-        if (!normalizedSnap.empty) {
-            const doc = normalizedSnap.docs[0];
-            return { id: doc.id, ...(doc.data() as Omit<ProfessorProfileLite, "id">) };
-        }
-    }
-
-    return null;
-}
-
-async function isProfessorAccount(email: string): Promise<boolean> {
-    process.env.NODE_ENV !== "production" && console.log("[/api/reviews] Professor check conducted for email:", email);
-    const professor = await findProfessorByEmail(email);
-    if (professor) {
-        process.env.NODE_ENV !== "production" && console.log("[/api/reviews] Professor matched:", {
-            professorId: professor.id,
-            professorName: professor.name ?? "(unknown)",
-            professorEmail: professor.email ?? email,
-        });
-        return true;
-    }
-    process.env.NODE_ENV !== "production" && console.log("[/api/reviews] Professor check result: no professor match", { email });
-    return false;
+async function isProfessorAccount(uid: string): Promise<boolean> {
+    const userSnap = await adminDb.collection(USERS_COLLECTION).doc(uid).get();
+    return userSnap.exists ? (userSnap.data()?.isProfessor ?? false) : false;
 }
 
 async function moderateReview(body: string): Promise<{ pass: boolean; reason: string }> {
     if (!process.env.GEMINI_API_KEY) {
-        process.env.NODE_ENV !== "production" && console.warn("[/api/reviews] GEMINI_API_KEY not set — skipping moderation");
+        console.warn("[/api/reviews] GEMINI_API_KEY not set — skipping moderation");
         return { pass: true, reason: "moderation_skipped_no_key" };
     }
 
@@ -95,14 +53,14 @@ Review: "${body.replace(/"/g, '\\"')}"
             const raw = result.response.text().trim();
             const text = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/, "");
             const parsed = JSON.parse(text);
-            process.env.NODE_ENV !== "production" && console.log("[moderation] passed:", { reviewBody: body.slice(0, 120), parsed });
+            console.log("[moderation] passed:", { reviewBody: body.slice(0, 120), parsed });
             return parsed;
         } catch (err) {
             const errStr = String(err);
             const isQuotaError = errStr.includes("429") || errStr.includes("quota") || errStr.includes("RESOURCE_EXHAUSTED");
             if (isQuotaError && attempt < MAX_ATTEMPTS) {
                 const backoffMs = 2000 * attempt;
-                process.env.NODE_ENV !== "production" && console.warn(`[/api/reviews] Gemini quota hit (attempt ${attempt}/${MAX_ATTEMPTS}), retrying in ${backoffMs}ms`);
+                console.warn(`[/api/reviews] Gemini quota hit (attempt ${attempt}/${MAX_ATTEMPTS}), retrying in ${backoffMs}ms`);
                 await new Promise((res) => setTimeout(res, backoffMs));
                 continue;
             }
@@ -123,7 +81,7 @@ export async function POST(req: NextRequest) {
     if (!authResult.ok) return authResult.response;
     const { decoded, email } = authResult;
 
-    const professorAccount = await isProfessorAccount(email);
+    const professorAccount = await isProfessorAccount(decoded.uid);
     if (professorAccount) {
         return NextResponse.json(
             { error: "Professor accounts cannot submit reviews.", reason: "professor_accounts_cannot_review" },
