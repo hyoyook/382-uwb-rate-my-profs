@@ -1,4 +1,3 @@
-// app/dashboard/page.tsx
 "use client";
 
 import { useRouter } from "next/navigation";
@@ -43,7 +42,6 @@ function DashboardView({ user }: { user: User }) {
   const router = useRouter();
   const [searchMode, setSearchMode] = useState<"review" | "ias" | null>(null);
   const [professorBlockedOpen, setProfessorBlockedOpen] = useState(false);
-  // isProfessor: null = loading, true = professor (blocked), false = student (allowed)
   const [isProfessor, setIsProfessor] = useState<boolean | null>(null);
   const [graderToggling, setGraderToggling] = useState(false);
   const [userReviews, setUserReviews] = useState<UserReview[]>([]);
@@ -54,13 +52,11 @@ function DashboardView({ user }: { user: User }) {
   useEffect(() => {
     let active = true;
 
-    // Read isProfessor from user doc once on load
     getDoc(doc(db, "users", user.uid)).then((snap) => {
       if (!active) return;
       setIsProfessor(snap.exists() ? (snap.data()?.isProfessor ?? false) : false);
     });
 
-    // Fetch user's last 5 reviews
     const reviewsQ = query(
       collection(db, "reviews"),
       where("author_id", "==", user.uid),
@@ -125,7 +121,7 @@ function DashboardView({ user }: { user: User }) {
       });
       if (res.ok) setIsProfessor(newValue);
     } catch {
-      // ignore — toggle stays where it was
+      // ignore
     } finally {
       setGraderToggling(false);
     }
@@ -273,10 +269,22 @@ function DashboardView({ user }: { user: User }) {
 
       {/* ── Reviews + Recent professors ── */}
       <div className="grid gap-8 sm:grid-cols-2">
+
+        {/* Your reviews */}
         <div>
-          <p className="mb-3 text-xs font-medium uppercase tracking-widest text-gray-400 dark:text-gray-500">
-            Your reviews
-          </p>
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-widest text-gray-400 dark:text-gray-500">
+              Your reviews
+            </p>
+            <button
+              type="button"
+              onClick={() => router.push("/dashboard/reviews")}
+              className="text-base leading-none text-gray-400 dark:text-gray-500 hover:text-husky-purple dark:hover:text-husky-purpleLight transition px-1"
+              title="See all your reviews"
+            >
+              ···
+            </button>
+          </div>
           {userReviews.length === 0 ? (
             <p className="text-sm text-gray-400 dark:text-gray-500">No reviews yet.</p>
           ) : (
@@ -316,10 +324,21 @@ function DashboardView({ user }: { user: User }) {
           )}
         </div>
 
+        {/* Recently reviewed professors */}
         <div>
-          <p className="mb-3 text-xs font-medium uppercase tracking-widest text-gray-400 dark:text-gray-500">
-            Recently reviewed professors
-          </p>
+          <div className="mb-3 flex items-center justify-between">
+            <p className="text-xs font-medium uppercase tracking-widest text-gray-400 dark:text-gray-500">
+              Recently reviewed professors
+            </p>
+            <button
+              type="button"
+              onClick={() => router.push("/search")}
+              className="text-base leading-none text-gray-400 dark:text-gray-500 hover:text-husky-purple dark:hover:text-husky-purpleLight transition px-1"
+              title="Browse all professors"
+            >
+              ···
+            </button>
+          </div>
           {recentProfessors.length === 0 ? (
             <p className="text-sm text-gray-400 dark:text-gray-500">Loading…</p>
           ) : (
@@ -352,6 +371,7 @@ function DashboardView({ user }: { user: User }) {
             </ul>
           )}
         </div>
+
       </div>
     </section>
   );
