@@ -39,6 +39,13 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // ── ias-reviews ────────────────────────────────────────────────
+    // Read-only for verified @uw.edu users; writes via Admin SDK only.
+    match /ias-reviews/{docId} {
+      allow read: if isUwUser();
+      allow write: if false;
+    }
+
     // ── Deny everything else ───────────────────────────────────────
     match /{document=**} {
       allow read, write: if false;

@@ -238,7 +238,7 @@ function DashboardView({ user }: { user: User }) {
       </header>
 
       {/* ── Nav cards ── */}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-4 sm:grid-cols-3">
         <button
           type="button"
           onClick={() => router.push("/search")}
@@ -252,6 +252,13 @@ function DashboardView({ user }: { user: User }) {
             Live
           </span>
         </button>
+
+        <ActionCard
+          title="IASystem Ratings"
+          body="View numerical ordinal ratings from official course evaluations."
+          icon="🏛️"
+          onClick={() => setSearchMode("ias")}
+        />
 
         <ActionCard
           title="Submit Review"
