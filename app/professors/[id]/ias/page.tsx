@@ -649,9 +649,12 @@ function ScoreBreakdown({ reviews }: { reviews: IasReview[] }) {
 
 type SortKey = "term" | "code" | "median" | "n";
 
+const EVALS_PAGE = 5;
+
 function EvaluationsTable({ evals }: { evals: IasCourseEval[] }) {
   const [sortKey, setSortKey] = useState<SortKey>("term");
   const [asc, setAsc] = useState(false);
+  const [visible, setVisible] = useState(EVALS_PAGE);
 
   const sorted = useMemo(() => {
     const arr = [...evals];
@@ -665,6 +668,9 @@ function EvaluationsTable({ evals }: { evals: IasCourseEval[] }) {
     });
     return arr;
   }, [evals, sortKey, asc]);
+
+  // Reset to collapsed when sort changes
+  useEffect(() => { setVisible(EVALS_PAGE); }, [sortKey, asc]);
 
   function toggle(k: SortKey) {
     if (k === sortKey) setAsc((v) => !v);
@@ -680,9 +686,12 @@ function EvaluationsTable({ evals }: { evals: IasCourseEval[] }) {
   }
 
   const arrow = (k: SortKey) => (k === sortKey ? (asc ? " ▲" : " ▼") : "");
+  const showing = Math.min(visible, sorted.length);
+  const hasMore = visible < sorted.length;
+  const isExpanded = visible > EVALS_PAGE;
 
   return (
-    <Card title="Official Course Evaluations" subtitle={`All ${evals.length} evaluated sections. Click a column to sort.`}>
+    <Card title="Official Course Evaluations" subtitle={`Showing ${showing} of ${evals.length} sections. Click a column to sort.`}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
@@ -695,7 +704,7 @@ function EvaluationsTable({ evals }: { evals: IasCourseEval[] }) {
             </tr>
           </thead>
           <tbody>
-            {sorted.map((e, i) => (
+            {sorted.slice(0, visible).map((e, i) => (
               <tr key={`${e.code}-${e.term}-${i}`} className="border-b border-gray-50 dark:border-gray-700/50">
                 <td className="py-2 px-3 font-medium text-gray-700 dark:text-gray-300 whitespace-nowrap">{e.code}</td>
                 <td className="py-2 px-3 text-gray-500 dark:text-gray-400 whitespace-nowrap">{e.term}</td>
@@ -711,6 +720,31 @@ function EvaluationsTable({ evals }: { evals: IasCourseEval[] }) {
           </tbody>
         </table>
       </div>
+
+      {(hasMore || isExpanded) && (
+        <div className="mt-4 flex items-center justify-center gap-3">
+          {hasMore && (
+            <button
+              type="button"
+              onClick={() => setVisible((v) => v + 10)}
+              title={`Show 10 more (${sorted.length - visible} remaining)`}
+              className="rounded-md border border-gray-200 dark:border-gray-700 px-3 py-2 text-base hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+            >
+              ▼
+            </button>
+          )}
+          {isExpanded && (
+            <button
+              type="button"
+              onClick={() => setVisible(EVALS_PAGE)}
+              title="Collapse"
+              className="rounded-md border border-gray-200 dark:border-gray-700 px-3 py-2 text-base hover:bg-gray-50 dark:hover:bg-gray-700 transition-colors"
+            >
+              ▲
+            </button>
+          )}
+        </div>
+      )}
     </Card>
   );
 }
