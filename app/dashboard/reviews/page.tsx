@@ -1,3 +1,4 @@
+// app/dashboard/reviews/page.tsx
 "use client";
 
 import { useRouter } from "next/navigation";
@@ -494,8 +495,8 @@ function EditForm({
                     type="button"
                     onClick={() => setScore("would_take_again", true)}
                     className={`rounded-full px-3 py-1 text-xs border transition ${draft.scores.would_take_again
-                            ? "bg-green-50 dark:bg-green-900/20 border-green-300 dark:border-green-700 text-green-700 dark:text-green-400"
-                            : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-green-300"
+                        ? "bg-green-50 dark:bg-green-900/20 border-green-300 dark:border-green-700 text-green-700 dark:text-green-400"
+                        : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-green-300"
                         }`}
                 >
                     Yes
@@ -504,8 +505,8 @@ function EditForm({
                     type="button"
                     onClick={() => setScore("would_take_again", false)}
                     className={`rounded-full px-3 py-1 text-xs border transition ${!draft.scores.would_take_again
-                            ? "bg-red-50 dark:bg-red-900/20 border-red-300 dark:border-red-700 text-red-700 dark:text-red-400"
-                            : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-red-300"
+                        ? "bg-red-50 dark:bg-red-900/20 border-red-300 dark:border-red-700 text-red-700 dark:text-red-400"
+                        : "border-gray-200 dark:border-gray-700 text-gray-500 dark:text-gray-400 hover:border-red-300"
                         }`}
                 >
                     No
