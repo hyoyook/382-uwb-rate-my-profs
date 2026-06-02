@@ -287,6 +287,9 @@ function IasContent({ ias, professorId }: { ias: IasDoc; professorId: string }) 
 
       {/* ── Written comments ───────────────────────────────────────────────── */}
       <CommentsSection reviews={reviews} commentsCount={commentsCount} />
+
+      {/* ── Scroll to top ──────────────────────────────────────────────────── */}
+      <ScrollToTopButton />
     </>
   );
 }
@@ -894,6 +897,31 @@ function StarRow({ rating }: { rating: number }) {
         </svg>
       ))}
     </div>
+  );
+}
+
+function ScrollToTopButton() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setVisible(window.scrollY > 300);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}
+      aria-label="Back to top"
+      className="fixed bottom-6 right-6 z-50 flex h-9 w-9 items-center justify-center rounded-full border border-gray-200 dark:border-gray-700 bg-white/70 dark:bg-gray-800/70 backdrop-blur-sm text-gray-500 dark:text-gray-400 shadow-sm hover:bg-white dark:hover:bg-gray-800 hover:text-husky-purple dark:hover:text-husky-purpleLight transition-all"
+    >
+      <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+        <path d="M18 15l-6-6-6 6" />
+      </svg>
+    </button>
   );
 }
 
