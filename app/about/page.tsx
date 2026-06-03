@@ -1,3 +1,4 @@
+// app/about/page.tsx
 export default function AboutPage() {
   return (
     <article className="divide-y divide-gray-100 dark:divide-gray-700/60 rounded-lg border border-gray-200 dark:border-gray-700 overflow-hidden shadow-sm">
