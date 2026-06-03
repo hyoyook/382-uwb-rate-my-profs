@@ -53,7 +53,9 @@ Review: "${body.replace(/"/g, '\\"')}"
             const raw = result.response.text().trim();
             const text = raw.replace(/^```json\s*/i, "").replace(/^```\s*/i, "").replace(/\s*```$/, "");
             const parsed = JSON.parse(text);
-            console.log("[moderation] passed:", { reviewBody: body.slice(0, 120), parsed });
+            if (process.env.NODE_ENV !== "production") {
+                console.log("[moderation] passed:", { reviewBody: body.slice(0, 120), parsed });
+            }
             return parsed;
         } catch (err) {
             const errStr = String(err);
@@ -140,7 +142,13 @@ export async function POST(req: NextRequest) {
     }
 
     // 6. Pre-filter spam
-    const spamPatterns = [/buy\s+my/i, /http/i, /^[a-z\s]{1,6}(\s[a-z]{1,6}){3,}$/i];
+    const spamPatterns = [
+        /buy\s+my/i,
+        /https?:\/\//i,
+        /onlyfans\.com/i,
+        /promo\s*code/i,
+        /use\s+my\s+code/i,
+    ];
     if (spamPatterns.some((p) => p.test(reviewBody))) {
         return NextResponse.json(
             { error: "Review did not pass moderation.", reason: "Contains spam or prohibited content." },
