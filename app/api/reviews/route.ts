@@ -10,6 +10,8 @@ export const dynamic = "force-dynamic";
 
 const REVIEWS_COLLECTION = "reviews";
 const PROFESSORS_COLLECTION = "professors";
+const MIN_REVIEW_LENGTH = 30;
+const MAX_REVIEW_LENGTH = 500;
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -120,11 +122,19 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
     }
 
-    const { professor_id, course_code, quarter, year, scores, body: reviewBody } = data;
+    const { professor_id, course_code, quarter, year, scores, body: rawReviewBody } = data;
+    const reviewBody = typeof rawReviewBody === "string" ? rawReviewBody.trim() : "";
 
     // 3. Required fields
     if (!professor_id || !course_code || !quarter || !year || !scores || !reviewBody) {
         return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
+    }
+
+    if (reviewBody.length < MIN_REVIEW_LENGTH || reviewBody.length > MAX_REVIEW_LENGTH) {
+        return NextResponse.json(
+            { error: `Review must be between ${MIN_REVIEW_LENGTH} and ${MAX_REVIEW_LENGTH} characters.` },
+            { status: 400 }
+        );
     }
 
     // 4. Score validation
@@ -278,10 +288,18 @@ export async function PATCH(req: NextRequest) {
         return NextResponse.json({ error: "Invalid JSON body." }, { status: 400 });
     }
 
-    const { review_id, scores, body: reviewBody } = data;
+    const { review_id, scores, body: rawReviewBody } = data;
+    const reviewBody = typeof rawReviewBody === "string" ? rawReviewBody.trim() : "";
 
     if (!review_id || !scores || !reviewBody) {
         return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
+    }
+
+    if (reviewBody.length < MIN_REVIEW_LENGTH || reviewBody.length > MAX_REVIEW_LENGTH) {
+        return NextResponse.json(
+            { error: `Review must be between ${MIN_REVIEW_LENGTH} and ${MAX_REVIEW_LENGTH} characters.` },
+            { status: 400 }
+        );
     }
 
     // Score validation
