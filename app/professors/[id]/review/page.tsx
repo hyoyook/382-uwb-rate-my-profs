@@ -54,6 +54,8 @@ const TAGS = [
     "Group work",
     "Attendance required",
 ];
+const MIN_REVIEW_LENGTH = 30;
+const MAX_REVIEW_LENGTH = 500;
 
 // ─── Route export ─────────────────────────────────────────────────────────────
 
@@ -320,8 +322,9 @@ function ReviewView({ user }: { user: User }) {
             : courseCodeSelect;
 
     // Validation
-    const MIN_REVIEW_LENGTH = 30;
-    const reviewTooShort = review.trim().length > 0 && review.trim().length < MIN_REVIEW_LENGTH;
+    const reviewLength = review.trim().length;
+    const reviewTooShort = reviewLength > 0 && reviewLength < MIN_REVIEW_LENGTH;
+    const reviewTooLong = reviewLength > MAX_REVIEW_LENGTH;
     const isValid =
         courseCode.trim().length > 0 &&
         (courseCodeSelect !== "other" || courseCodeOther.trim().length > 0) &&
@@ -332,7 +335,8 @@ function ReviewView({ user }: { user: User }) {
         clarity > 0 &&
         helpfulness > 0 &&
         wouldTakeAgain !== null &&
-        review.trim().length >= MIN_REVIEW_LENGTH;
+        reviewLength >= MIN_REVIEW_LENGTH &&
+        reviewLength <= MAX_REVIEW_LENGTH;
 
     function getValidationErrors(): string[] {
         const errors: string[] = [];
@@ -345,7 +349,8 @@ function ReviewView({ user }: { user: User }) {
         if (helpfulness === 0) errors.push("Helpfulness rating is required");
         if (difficulty === 0) errors.push("Difficulty rating is required");
         if (wouldTakeAgain === null) errors.push("Please answer: Would you take this professor again?");
-        if (review.trim().length < MIN_REVIEW_LENGTH) errors.push(`Written Review must be at least ${MIN_REVIEW_LENGTH} characters`);
+        if (reviewLength < MIN_REVIEW_LENGTH) errors.push(`Written Review must be at least ${MIN_REVIEW_LENGTH} characters`);
+        if (reviewLength > MAX_REVIEW_LENGTH) errors.push(`Written Review must be ${MAX_REVIEW_LENGTH} characters or fewer`);
         return errors;
     }
 
@@ -700,22 +705,29 @@ function ReviewView({ user }: { user: User }) {
                                 rows={5}
                                 placeholder="Describe your experience — lectures, workload, exams, how the professor communicates…"
                                 value={review}
-                                onChange={(e) => setReview(e.target.value)}
-                                className={`w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${reviewTooShort
+                                maxLength={MAX_REVIEW_LENGTH}
+                                onChange={(e) => setReview(e.target.value.slice(0, MAX_REVIEW_LENGTH))}
+                                className={`w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${reviewTooShort || reviewTooLong
                                     ? "border-red-400 focus:border-red-400 focus:ring-red-400"
                                     : "border-gray-300 dark:border-gray-600 focus:border-husky-purple focus:ring-husky-purple"
                                     }`}
                             />
                             <div className="mt-1 flex justify-between text-xs">
-                                {reviewTooShort ? (
+                                {reviewTooLong ? (
                                     <span className="text-red-500 dark:text-red-400">
-                                        {MIN_REVIEW_LENGTH - review.trim().length} more characters needed
+                                        {reviewLength - MAX_REVIEW_LENGTH} characters over limit
+                                    </span>
+                                ) : reviewTooShort ? (
+                                    <span className="text-red-500 dark:text-red-400">
+                                        {MIN_REVIEW_LENGTH - reviewLength} more characters needed
                                     </span>
                                 ) : (
-                                    <span className="text-gray-400 dark:text-gray-500">Minimum {MIN_REVIEW_LENGTH} characters</span>
+                                    <span className="text-gray-400 dark:text-gray-500">
+                                        Minimum {MIN_REVIEW_LENGTH} characters, maximum {MAX_REVIEW_LENGTH}
+                                    </span>
                                 )}
-                                <span className={review.trim().length >= MIN_REVIEW_LENGTH ? "text-green-600 dark:text-green-400" : "text-gray-400 dark:text-gray-500"}>
-                                    {review.trim().length} / {MIN_REVIEW_LENGTH}+
+                                <span className={reviewLength >= MIN_REVIEW_LENGTH && reviewLength <= MAX_REVIEW_LENGTH ? "text-green-600 dark:text-green-400" : "text-gray-400 dark:text-gray-500"}>
+                                    {reviewLength} / {MAX_REVIEW_LENGTH}
                                 </span>
                             </div>
                         </div>
